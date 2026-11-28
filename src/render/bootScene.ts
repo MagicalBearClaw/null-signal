@@ -71,10 +71,13 @@ const PLAYER_STAND_HEIGHT = 1.6;
 
 /**
  * Placeholder player: a teal capsule with a visor showing where it faces (-Z at yaw 0).
- * It squashes to the collider height, so crouching is visible.
+ * It squashes to the collider height when crouching and lies flat when crawling. A faint
+ * silhouette drawn on top of everything keeps the player visible inside vents and behind
+ * walls.
  */
 export const playerView: ViewFactory = () => {
   const radius = 0.3;
+  const root = new THREE.Group();
   const body = new THREE.Group();
   const capsule = new THREE.CapsuleGeometry(radius, PLAYER_STAND_HEIGHT - radius * 2, 4, 12);
   capsule.translate(0, PLAYER_STAND_HEIGHT / 2, 0);
@@ -88,9 +91,31 @@ export const playerView: ViewFactory = () => {
   const visor = block(0.36, 0.12, 0.12, 0x1de9b6, 0xffffff);
   visor.position.set(0, 1.3, -0.26);
   body.add(visor);
-  return withUpdate(body, (e) => {
-    body.scale.y = (e.collider?.height ?? PLAYER_STAND_HEIGHT) / PLAYER_STAND_HEIGHT;
-    body.rotation.x = e.dead ? -Math.PI / 2 : 0; // fallen over
+  const ghost = new THREE.Mesh(
+    capsule,
+    new THREE.MeshBasicMaterial({
+      color: 0x1de9b6,
+      transparent: true,
+      opacity: 0.38,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  ghost.renderOrder = 20;
+  body.add(ghost);
+  root.add(body);
+  return withUpdate(root, (e) => {
+    const crawling = e.stance === 'crawl';
+    if (e.dead || crawling) {
+      // lying down: dead falls flat; crawling lies prone, head forward, a little shorter
+      body.rotation.x = -Math.PI / 2;
+      body.scale.set(1, crawling ? 0.55 : 1, crawling ? 0.7 : 1);
+      body.position.set(0, crawling ? 0.05 : 0, crawling ? 0.45 : 0);
+    } else {
+      body.rotation.x = 0;
+      body.scale.set(1, (e.collider?.height ?? PLAYER_STAND_HEIGHT) / PLAYER_STAND_HEIGHT, 1);
+      body.position.set(0, 0, 0);
+    }
   });
 };
 

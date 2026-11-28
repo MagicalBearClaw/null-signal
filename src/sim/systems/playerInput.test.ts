@@ -93,32 +93,98 @@ describe('playerInputSystem: speed', () => {
 });
 
 describe('playerInputSystem: stance', () => {
-  it('crouch toggles on press, shrinking the collider and slowing down; run is ignored', () => {
+  const still = { x: 0, z: 0 };
+  /** Press crouch, hold it for `seconds`, then let go. */
+  function crouchButton(sim: Sim, seconds = 0, move = still) {
+    sim.step(DT, input(move, ['crouch'], ['crouch']));
+    for (let t = DT; t < seconds; t += DT) sim.step(DT, input(move, ['crouch']));
+    sim.step(DT, input(move));
+  }
+
+  it('crouches on press, shrinking the collider and slowing down; run is ignored', () => {
     const { sim, p } = setup();
     sim.step(DT, input({ x: 1, z: 0 }, ['crouch', 'run'], ['crouch']));
     expect(p.stance).toBe('crouch');
     expect(p.collider.height).toBe(PLAYER.collider.crouchHeight);
     expect(p.velocity.x).toBeCloseTo(PLAYER.speed.crouch);
     expect(p.locomotion.running).toBe(false);
-
-    sim.step(DT, input({ x: 0, z: 0 }, ['crouch'])); // still held: no second toggle
+    sim.step(DT, input(still));
     expect(p.stance).toBe('crouch');
+  });
 
-    sim.step(DT, input({ x: 0, z: 0 }, ['crouch'], ['crouch']));
+  it('stands back up on a tap from crouching', () => {
+    const { sim, p } = setup();
+    crouchButton(sim);
+    crouchButton(sim);
     expect(p.stance).toBe('stand');
     expect(p.collider.height).toBe(PLAYER.collider.standHeight);
   });
 
-  it('cannot stand up without headroom', () => {
-    const { sim, p } = setup(['.....', '.....', '.....']);
-    p.stance = 'crouch';
-    p.collider.height = PLAYER.collider.crouchHeight;
-    sim.grid?.set(1, 1, 'crawlspace'); // something low over the player's head
-    sim.step(DT, input({ x: 0, z: 0 }, ['crouch'], ['crouch']));
+  it('drops to a crawl when crouch is held, from standing or crouching', () => {
+    for (const from of ['stand', 'crouch'] as const) {
+      const { sim, p } = setup();
+      p.stance = from;
+      crouchButton(sim, PLAYER.crawlHold + 0.05);
+      expect(p.stance).toBe('crawl');
+      expect(p.collider.height).toBe(PLAYER.collider.crawlHeight);
+    }
+  });
+
+  it('crawls slowly and can never run', () => {
+    const { sim, p } = setup(['..........', '..........', '..........']);
+    p.stance = 'crawl';
+    sim.step(DT, input({ x: 1, z: 0 }, ['run']));
+    expect(p.velocity.x).toBeCloseTo(PLAYER.speed.crawl);
+    expect(p.locomotion.running).toBe(false);
+  });
+
+  it('rises from a crawl to a crouch on a press', () => {
+    const { sim, p } = setup();
+    p.stance = 'crawl';
+    crouchButton(sim);
     expect(p.stance).toBe('crouch');
+  });
+
+  it('cannot rise without headroom', () => {
+    const { sim, p } = setup(['.....', '.....', '.....']);
+    p.stance = 'crawl';
+    p.collider.height = PLAYER.collider.crawlHeight;
+    sim.grid?.set(1, 1, 'vent');
+    crouchButton(sim);
+    expect(p.stance).toBe('crawl');
     sim.grid?.set(1, 1, 'floor');
-    sim.step(DT, input({ x: 0, z: 0 }, ['crouch'], ['crouch']));
-    expect(p.stance).toBe('stand');
+    crouchButton(sim);
+    expect(p.stance).toBe('crouch');
+
+    sim.grid?.set(1, 1, 'lowWall'); // overlapping something stand-blocking: stays crouched
+    crouchButton(sim);
+    expect(p.stance).toBe('crouch');
+  });
+});
+
+describe('crawl-only tiles', () => {
+  // crawlspace at x = 3, vent at x = 5
+  const rows = ['#######', '#..~.v.', '#######'];
+  function walkEast(stance: 'stand' | 'crouch' | 'crawl', seconds = 8) {
+    const { sim, p } = setup(rows);
+    p.stance = stance;
+    p.collider.height =
+      stance === 'crawl'
+        ? PLAYER.collider.crawlHeight
+        : stance === 'crouch'
+          ? PLAYER.collider.crouchHeight
+          : PLAYER.collider.standHeight;
+    for (let t = 0; t < seconds; t += DT) sim.step(DT, input({ x: 1, z: 0 }));
+    return p.transform.x;
+  }
+
+  it('stops standing and crouching bodies at a crawlspace', () => {
+    expect(walkEast('stand')).toBeLessThanOrEqual(3 - 0.3 + 1e-6);
+    expect(walkEast('crouch')).toBeLessThanOrEqual(3 - 0.3 + 1e-6);
+  });
+
+  it('lets a crawling body through crawlspaces and vents', () => {
+    expect(walkEast('crawl', 12)).toBeGreaterThan(6);
   });
 });
 

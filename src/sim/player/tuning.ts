@@ -7,7 +7,10 @@ export const PLAYER = {
     walk: 2.5,
     run: 5,
     crouch: 1.2,
+    crawl: 0.7,
   },
+  /** Holding crouch this long drops to a crawl. */
+  crawlHold: 0.35,
   /** How fast the body turns to face the move direction. */
   turnRate: 14,
   /** Below this stick deflection the player stands still (keeps facing). */
@@ -17,6 +20,7 @@ export const PLAYER = {
     halfDepth: 0.3,
     standHeight: 1.6,
     crouchHeight: 0.9,
+    crawlHeight: 0.4,
   },
   health: {
     max: 100,

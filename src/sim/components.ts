@@ -64,6 +64,16 @@ export interface Renderable {
   kind: string;
 }
 
+/** Tracks one press of the crouch button: tap toggles, hold drops to a crawl. */
+export interface CrouchPress {
+  /** Stance when the button went down. */
+  readonly from: Stance;
+  /** Seconds held so far. */
+  held: number;
+  /** The hold already changed the stance (to a crawl), so the release does nothing. */
+  done: boolean;
+}
+
 export interface Entity {
   /** Current simulated pose. */
   transform?: Transform;
@@ -82,6 +92,8 @@ export interface Entity {
   health?: Health;
   /** Seconds until the entity's weapon can fire again. */
   weaponCooldown?: number;
+  /** An unresolved crouch-button press (tap vs hold), see `playerInput`. */
+  crouchPress?: CrouchPress | null;
   /** Seconds until the player can knock on a wall again. */
   knockCooldown?: number;
   renderable?: Renderable;
