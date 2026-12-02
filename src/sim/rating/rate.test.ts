@@ -40,7 +40,6 @@ describe('applyRankRules', () => {
   });
 });
 
-// The scoring formula (scoreLines) is the owner's to write; these pin down what it must do.
 describe('rate', () => {
   it('gives a flawless run at par an S', () => {
     const r = rate(run(), level());
@@ -94,5 +93,29 @@ describe('rate', () => {
     const stats = run({ kills: 2, time: 100 });
     expect(rate(stats, level())).toEqual(rate(stats, level()));
     expect(stats).toEqual(run({ kills: 2, time: 100 }));
+  });
+
+  it('lists base, time and every penalty in a fixed order', () => {
+    const keys = rate(run(), level()).breakdown.map((l) => l.key);
+    expect(keys).toEqual([
+      'base',
+      'time',
+      'kills',
+      'neutralized',
+      'alerts',
+      'spotted',
+      'damageTaken',
+      'continues',
+      'itemsUsed',
+      'ammoUsed',
+    ]);
+  });
+
+  it('charges each second over par and rewards each second under, up to the cap', () => {
+    const time = (t: number) => rate(run({ time: t }), level()).breakdown.find((l) => l.key === 'time');
+    expect(time(90)?.points).toBe(0);
+    expect(time(100)?.points).toBe(-10 * RATING_WEIGHTS.overParPerSecond);
+    expect(time(80)?.points).toBe(10 * RATING_WEIGHTS.underParPerSecond);
+    expect(time(0)?.points).toBe(Math.min(90 * RATING_WEIGHTS.underParPerSecond, RATING_WEIGHTS.underParCap));
   });
 });

@@ -26,25 +26,42 @@ export interface Rating {
 /** The level data the rating reads. */
 export type RatedLevel = Pick<Level, 'parTime' | 'rankThresholds' | 'objective'>;
 
+/** Penalty lines in results-screen order: the stat they read and the weight per unit. */
+const PENALTIES = [
+  ['kills', 'kill'],
+  ['neutralized', 'neutralized'],
+  ['alerts', 'alert'],
+  ['spotted', 'spotted'],
+  ['damageTaken', 'damageTaken'],
+  ['continues', 'continue'],
+  ['itemsUsed', 'itemUsed'],
+  ['ammoUsed', 'ammoUsed'],
+] as const satisfies readonly (readonly [keyof RunStats, keyof RatingWeights])[];
+
 /**
  * The scoring formula: turns a run into breakdown lines whose points add up to the score.
  * The score is clamped at 0 afterwards, so lines may push it negative.
  *
- * TODO(owner, MIC-84): how time, stealth and violence trade off is the game's core feel,
- * so this is yours to write. Every weight is in `weights.ts`; the tests in `rate.test.ts`
- * describe what any formula must satisfy. Things to decide:
- *  - Base line: start from `w.base` as its own line, or fold it into the time line?
- *  - Time: linear per second over par (`overParPerSecond`), and an early-finish bonus
- *    (`underParPerSecond`, capped at `underParCap`)? Or a curve that forgives the first
- *    few seconds over par?
- *  - Penalties: one line per stat (kills, neutralized, alerts, spotted, damageTaken,
- *    continues, itemsUsed, ammoUsed), points = -(count × weight)?
+ * - `base`: a flawless run at par is worth `w.base`.
+ * - `time`: linear either side of par. Every second over costs `overParPerSecond`; every
+ *   second under earns the smaller `underParPerSecond`, up to `underParCap`, so speed is a
+ *   tiebreaker and never outweighs playing clean.
+ * - One line per penalty stat: `-(count × weight)`. Every line is always present (at 0
+ *   when clean) so the results screen has a fixed layout.
  */
 export function scoreLines(stats: RunStats, level: RatedLevel, w: RatingWeights): BreakdownLine[] {
-  void stats;
-  void level;
-  void w;
-  throw new Error('TODO(owner, MIC-84): implement the scoring formula in scoreLines()');
+  const delta = stats.time - level.parTime;
+  const timePoints =
+    delta > 0 ? -delta * w.overParPerSecond : Math.min(-delta * w.underParPerSecond, w.underParCap);
+  const lines: BreakdownLine[] = [
+    { key: 'base', value: level.parTime, points: w.base },
+    { key: 'time', value: stats.time, points: timePoints || 0 },
+  ];
+  for (const [stat, weight] of PENALTIES) {
+    const count = stats[stat];
+    lines.push({ key: stat, value: count, points: count === 0 ? 0 : -count * w[weight] });
+  }
+  return lines;
 }
 
 /** Letter rank for a score: the first threshold it reaches, else D. */
