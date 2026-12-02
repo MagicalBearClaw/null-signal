@@ -38,7 +38,9 @@ import { playerInputSystem } from './sim/systems/playerInput';
 import { createGameOverOverlay } from './ui/gameOver';
 import { createHud } from './ui/hud/hud';
 import { createMenus } from './ui/menu/menus';
+import { createResultsScreen } from './ui/results/results';
 import { createUiNavigator } from './ui/navigator';
+import { clearLevel } from './game/results';
 import { SaveGame } from './game/save';
 import { browserStore } from './game/storage';
 
@@ -155,7 +157,7 @@ const loop = new GameLoop(
     levelView?.syncDoors(doorPoses());
     const dt = frameDelta();
     tracers.update(dt);
-    hud.setVisible(!menus.visible);
+    hud.setVisible(!menus.visible && !results.visible);
     hud.update(
       {
         health: sim.world.with('player', 'health').first?.health ?? null,
@@ -171,8 +173,6 @@ const loop = new GameLoop(
 );
 
 // Death: freeze the level and offer Continue (restart, counted) or Exit.
-// A cleared level reuses the panel (Replay / Exit) until the results screen lands.
-let cleared = false;
 const ui = createUiNavigator();
 const hud = createHud(root);
 sim.events.on('levelStarted', () => hud.levelStarted());
@@ -180,12 +180,26 @@ const gameOver = createGameOverOverlay(
   root,
   {
     onContinue() {
-      if (cleared)
-        stats.beginAttempt(); // replaying a cleared level is a new attempt
-      else stats.continued();
+      stats.continued();
       restart(currentLevelId);
     },
     onExit() {
+      menus.show('title');
+    },
+  },
+  ui,
+);
+// Clear: rate and save the run, then Next / Retry / Menu. Each is a fresh attempt.
+const results = createResultsScreen(
+  root,
+  {
+    onNext(id) {
+      play(id);
+    },
+    onRetry() {
+      play(currentLevelId);
+    },
+    onMenu() {
       menus.show('title');
     },
   },
@@ -196,11 +210,13 @@ const menus = createMenus(root, {
   levelIds,
   persistent: () => store.persistent,
   navigator: ui,
-  play(id) {
-    currentLevelId = ''; // a level started from the menus is always a fresh attempt
-    restart(id);
-  },
+  play,
 });
+/** Starts a level as a fresh attempt (menus, Next, Retry): continues reset. */
+function play(id: string): void {
+  currentLevelId = '';
+  restart(id);
+}
 /** Reloads a level after the overlay closes and lets the sim run again. */
 function restart(id: string): void {
   const { level, grid } = selectLevel(id);
@@ -210,13 +226,13 @@ function restart(id: string): void {
 }
 sim.events.on('playerDied', () => {
   loop.pause();
-  cleared = false;
   gameOver.show(stats.stats.continues);
 });
 sim.events.on('objectiveComplete', () => {
   loop.pause();
-  cleared = true;
-  gameOver.showCleared();
+  const level = LEVELS.find((l) => l.id === currentLevelId)?.load();
+  if (!level) return;
+  results.show(clearLevel(save, levelIds, currentLevelId, level, stats.stats));
 });
 
 // Don't simulate time spent in a background tab, and drop keys held while it was hidden.

@@ -1,7 +1,9 @@
 import type { SaveGame } from '../../game/save';
 import type { UiNavigator } from '../navigator';
 import { CREDITS } from './credits';
-import { formatTime, levelTiers, mainMenuItems, type MainAction } from './model';
+import { esc, formatTime, levelTitle } from '../format';
+import { breakdownRows } from '../results/model';
+import { levelTiers, mainMenuItems, type MainAction } from './model';
 import { MENU_STYLE } from './style';
 
 /**
@@ -28,27 +30,6 @@ export interface Menus {
   hide(): void;
   readonly visible: boolean;
 }
-
-const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
-  );
-
-/** "fixture" → "Fixture", "cold-storage" → "Cold Storage". */
-export const levelTitle = (id: string) => id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-
-const STAT_LABELS: Record<string, string> = {
-  time: 'Time',
-  kills: 'Kills',
-  neutralized: 'Neutralized',
-  alerts: 'Alerts',
-  spotted: 'Spotted',
-  damageTaken: 'Damage taken',
-  continues: 'Continues',
-  itemsUsed: 'Items used',
-  ammoUsed: 'Ammo used',
-};
 
 export function createMenus(root: HTMLElement, deps: MenuDeps): Menus {
   const style = document.createElement('style');
@@ -133,19 +114,12 @@ export function createMenus(root: HTMLElement, deps: MenuDeps): Menus {
           .map((id) => {
             const r = save.bestResult(id);
             if (!r) return '';
-            const statRows = Object.entries(r.stats)
-              .filter(([k]) => k !== 'time')
-              .map(([k, v]) => `<tr><td>${esc(STAT_LABELS[k] ?? k)}</td><td>${v}</td></tr>`)
-              .join('');
-            const scoreRows = r.breakdown
-              .map(
-                (b) =>
-                  `<tr><td>${esc(STAT_LABELS[b.key] ?? b.key)}</td><td>${b.points > 0 ? '+' : ''}${Math.round(b.points)}</td></tr>`,
-              )
+            const scoreRows = breakdownRows(r.breakdown)
+              .map((row) => `<tr><td>${esc(row.label)}</td><td>${row.value}</td><td>${row.points}</td></tr>`)
               .join('');
             return `<article class="record">
               <header><span>${String(levelIds.indexOf(id) + 1).padStart(2, '0')} · ${esc(levelTitle(id))}</span><b>${r.rank}</b></header>
-              <table><tr><td>Score</td><td>${r.score}</td></tr><tr><td>Time</td><td>${formatTime(r.time)}</td></tr>${statRows}</table>
+              <table><tr><td>Score</td><td>${r.score}</td></tr><tr><td>Time</td><td>${formatTime(r.time)}</td></tr></table>
               ${scoreRows ? `<h3 style="margin-top:12px">BREAKDOWN</h3><table>${scoreRows}</table>` : ''}
             </article>`;
           })

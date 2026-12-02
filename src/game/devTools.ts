@@ -98,6 +98,8 @@ export function installDevTools(host: DevToolsHost): DevTools {
   ).name('give all keycards');
   p.add({ hurt: () => hurt(25) }, 'hurt').name('take 25 damage');
   p.add({ kill: () => hurt(Infinity) }, 'kill').name('kill player');
+  // Lands with the next tick's events, as if the objective system had settled the level.
+  p.add({ win: () => sim.events.emit({ type: 'objectiveComplete' }) }, 'win').name('complete objective');
   function hurt(amount: number): void {
     const player = playerOf();
     if (player) applyDamage(sim.world, sim.events, player, Math.min(amount, player.health.current));
