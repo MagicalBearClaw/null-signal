@@ -54,7 +54,8 @@ export const MENU_STYLE = `
 .ns-menu .record header b { font-size: 28px; color: #ffd166; }
 .ns-menu table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ns-menu td { padding: 3px 0; color: #9fd8c8; }
-.ns-menu td:last-child { text-align: right; }
+.ns-menu td + td { text-align: right; padding-left: 16px; }
+.ns-menu td:last-child { width: 7ch; }
 .ns-menu .muted { color: #6fbfa9; font-size: 14px; letter-spacing: 0.08em; line-height: 1.6; max-width: 640px; }
 .ns-menu .panel { border: 1px solid rgba(29, 233, 182, 0.35); padding: 18px; max-width: 640px; display: flex; flex-direction: column; gap: 12px; background: rgba(4, 24, 20, 0.6); }
 .ns-menu .row { display: flex; gap: 12px; flex-wrap: wrap; }
