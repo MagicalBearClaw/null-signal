@@ -61,3 +61,9 @@ The loader reports every problem it finds at once, with the object's id and name
 | 1   | `intake` | `sneak`   | Two patrols, a sweeping camera over the keycard, a level-1 door. Vent route for crawling. |
 
 `maps/fixture.tmj` is the unit-test fixture. It uses every object type and every paintable tile (`doorOpen` only appears at runtime).
+
+## Playtest routes
+
+Every campaign level should have a scripted clean route in `src/game/playtest/` (registered in `routes.ts`). `playthrough.test.ts` plays each route headless with the full game sim (guards, cameras, hearing) and fails if the level can't be cleared unseen for an S rank. So a map edit that breaks the stealth line shows up in CI. In the dev build, **Autoplay → play clean route** runs the same route live.
+
+A route is a list of waypoints (with a stance) and waits on conditions, such as a camera sweeping away or a guard heading off. Build one by running the test: on failure it prints the step the bot was on, where it stood, and every sighting and alert change.
