@@ -3,6 +3,7 @@ import { DEFAULT_BINDINGS } from './game/input/bindings';
 import { BrowserInput } from './game/input/browserInput';
 import { mapInput, SnapshotTracker } from './game/input/mapping';
 import { GameLoop } from './game/gameLoop';
+import { createGameSim } from './game/gameSim';
 import { CAMPAIGN, LEVELS } from './game/levels';
 import { cameraView, createBootStage, goalView, guardView, pickupView, playerView } from './render/bootScene';
 import {
@@ -16,25 +17,8 @@ import { EntityViewSync } from './render/entityViews';
 import { Color } from 'three';
 import { createLevelView, type LevelView } from './render/levelView';
 import { Tracers } from './render/tracers';
-import { GUARD_ACTIONS } from './sim/ai/actions';
-import { alertSystem } from './sim/ai/alert';
-import { cameraSystem } from './sim/hazards/camera';
-import { doorSystem } from './sim/hazards/doors';
-import { pickupSystem } from './sim/items/pickups';
-import { objectiveSystem } from './sim/objectives/objectiveSystem';
 import { StatsTracker } from './sim/rating/stats';
-import { createAiSystem } from './sim/ai/aiSystem';
-import { createGuardBrain } from './sim/ai/guardBrain';
-import { createVisionSensor } from './sim/ai/visionSensor';
-import { createHearingSensor } from './sim/ai/hearing';
-import { knockSystem } from './sim/systems/knock';
-import { healthSystem } from './sim/combat/health';
-import { playerWeaponSystem } from './sim/combat/playerWeapon';
 import { startLevel } from './sim/level/spawn';
-import { Sim } from './sim/sim';
-import { footstepSystem } from './sim/systems/footsteps';
-import { movementSystem } from './sim/systems/movement';
-import { playerInputSystem } from './sim/systems/playerInput';
 import { createGameOverOverlay } from './ui/gameOver';
 import { createHud } from './ui/hud/hud';
 import { createMenus } from './ui/menu/menus';
@@ -47,25 +31,7 @@ import { browserStore } from './game/storage';
 const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing from index.html');
 
-const guardAi = createAiSystem({
-  sensors: [createVisionSensor(), createHearingSensor()],
-  decision: createGuardBrain(),
-  actions: GUARD_ACTIONS,
-});
-const sim = new Sim([
-  healthSystem,
-  playerInputSystem,
-  playerWeaponSystem,
-  knockSystem,
-  guardAi,
-  cameraSystem,
-  alertSystem,
-  movementSystem,
-  doorSystem,
-  pickupSystem,
-  objectiveSystem,
-  footstepSystem,
-]);
+const sim = createGameSim();
 const stage = createBootStage(root);
 const views = new EntityViewSync(sim.world, stage.scene, {
   player: playerView,
@@ -147,7 +113,8 @@ const save = new SaveGame(store, levelIds);
 const loop = new GameLoop(
   (dt) => {
     const t0 = performance.now();
-    sim.step(dt, snapshots.next(mapInput(input.sample(), bindings, undefined, CAMERA_TUNING.yaw)));
+    const mapped = dev?.botInput(dt) ?? mapInput(input.sample(), bindings, undefined, CAMERA_TUNING.yaw);
+    sim.step(dt, snapshots.next(mapped));
     stats.elapse(dt);
     dev?.recordStep(performance.now() - t0);
   },
@@ -254,6 +221,12 @@ if (import.meta.env.DEV) {
       levelIds: LEVELS.map((l) => l.id),
       currentLevelId: first.id,
       selectLevel,
+      restartLevel() {
+        menus.hide();
+        results.hide();
+        gameOver.hide();
+        restart(currentLevelId || first.id);
+      },
     });
   });
 }

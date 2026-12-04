@@ -1,3 +1,6 @@
+import { createRouteBot, type RouteBot } from './playtest/routeBot';
+import { PLAYTEST_ROUTES } from './playtest/routes';
+import type { MappedInput } from './input/mapping';
 import GUI from 'lil-gui';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Stage } from '../render/bootScene';
@@ -26,6 +29,8 @@ export interface DevToolsHost {
   readonly currentLevelId: string;
   /** Loads a level by id and returns it with its fresh grid. */
   selectLevel(id: string): { level: Level; grid: Grid };
+  /** Restarts the current level through the game flow (overlays closed, sim running). */
+  restartLevel(): void;
 }
 
 export interface DevTools {
@@ -35,6 +40,8 @@ export interface DevTools {
   beforeRender(): void;
   /** Call when a level was (re)loaded from outside the panel. */
   levelLoaded(level: Level, grid: Grid): void;
+  /** While autoplay runs, the input for the next tick in place of the player's; else null. */
+  botInput(dt: number): MappedInput | null;
 }
 
 export function installDevTools(host: DevToolsHost): DevTools {
@@ -122,7 +129,35 @@ export function installDevTools(host: DevToolsHost): DevTools {
     'jam',
   ).name('disable cameras 10 s');
 
+  // Autoplay: restarts the level and plays its scripted clean route (src/game/playtest),
+  // driving the real input path, so a full clear can be watched or screenshotted.
+  let bot: RouteBot | null = null;
+  const auto = { status: 'off' };
+  const a = gui.addFolder('Autoplay');
+  a.add(auto, 'status').listen().disable();
+  a.add(
+    {
+      play: () => {
+        const route = PLAYTEST_ROUTES[settings.level];
+        if (!route) {
+          auto.status = `no route for ${settings.level}`;
+          return;
+        }
+        host.restartLevel();
+        bot = createRouteBot(route);
+      },
+    },
+    'play',
+  ).name('play clean route');
+  a.add({ stop: () => (bot = null) }, 'stop').name('stop');
+  sim.events.on('objectiveComplete', () => {
+    if (bot) auto.status = 'cleared';
+    bot = null;
+  });
+
   function levelLoaded(level: Level, grid: Grid): void {
+    bot = null; // a (re)loaded level is the player's again; the play button starts a new bot
+    auto.status = 'off';
     settings.level = level.name;
     draw.setLevel(level, grid);
   }
@@ -150,5 +185,12 @@ export function installDevTools(host: DevToolsHost): DevTools {
       }
     },
     levelLoaded,
+    botInput(dt) {
+      if (!bot) return null;
+      const input = bot.next(sim, dt);
+      auto.status = `${bot.status}: ${bot.step}`;
+      if (bot.status !== 'running') bot = null;
+      return input;
+    },
   };
 }
