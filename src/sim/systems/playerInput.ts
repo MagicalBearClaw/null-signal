@@ -4,6 +4,7 @@ import type { Grid } from '../grid/grid';
 import { stanceMask, type Stance } from '../grid/tiles';
 import { wrapAngle } from '../math';
 import { PLAYER } from '../player/tuning';
+import { wallPressStep } from '../player/wallPress';
 import type { InputSnapshot } from '../input';
 import type { System } from '../sim';
 
@@ -77,6 +78,8 @@ function nextStance(
  * - Analog: speed scales with stick deflection; keys give full speed.
  * - Run (held) only while standing; crouching and crawling ignore it.
  * - The body turns toward the move direction at `PLAYER.turnRate`.
+ * - Pressed against a wall, `wallPressStep` takes over: it slides you along the wall and
+ *   keeps you facing out of it.
  */
 export const playerInputSystem: System = {
   name: 'playerInput',
@@ -86,6 +89,15 @@ export const playerInputSystem: System = {
       if (stance !== e.stance) {
         e.stance = stance;
         if (e.collider) e.collider.height = heightOf(stance);
+      }
+
+      const pressed = wallPressStep(e, grid, input.move, dt);
+      if (pressed && e.wallPress) {
+        e.velocity.x = pressed.x;
+        e.velocity.z = pressed.z;
+        e.transform.yaw = yawOf(e.wallPress.nx, e.wallPress.nz);
+        if (e.locomotion) e.locomotion.running = false;
+        continue;
       }
 
       const { x, z } = input.move;

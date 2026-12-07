@@ -5,6 +5,7 @@ import {
   DEFAULT_OVERHEAD,
   framingAt,
   overheadPose,
+  peekSwing,
   smoothFactor,
   type CameraSubject,
   type CameraZone,
@@ -95,6 +96,38 @@ describe('CameraController', () => {
     cam.enabled = true;
     cam.snap();
     expect(cam.update(still(20, 20), DEFAULT_OVERHEAD, 1 / 60).target.x).toBeCloseTo(20);
+  });
+});
+
+describe('peekSwing', () => {
+  it('turns the north-up view toward east and west peeks, capped, and never toward the south', () => {
+    const max = CAMERA_TUNING.peek.maxSwing;
+    expect(peekSwing(1, 0)).toBeCloseTo(-max); // east: negative yaw turns clockwise
+    expect(peekSwing(-1, 0)).toBeCloseTo(max);
+    expect(peekSwing(0, -1)).toBeCloseTo(0);
+    expect(peekSwing(0, 1)).toBe(0);
+    expect(peekSwing(1, 0, 2)).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+describe('CameraController peek', () => {
+  const at = (peek: { x: number; z: number } | null): CameraSubject => ({ ...still(5, 5), peek });
+
+  it('eases the focus past the corner and swings toward it, then eases back', () => {
+    const cam = new CameraController();
+    cam.update(at(null), DEFAULT_OVERHEAD, 1 / 60);
+    const start = cam.pose;
+    const first = cam.update(at({ x: 1, z: 0 }), DEFAULT_OVERHEAD, 1 / 60);
+    expect(first.target.x).toBeGreaterThan(5);
+    expect(first.target.x).toBeLessThan(5 + CAMERA_TUNING.peek.reach / 2);
+    for (let i = 0; i < 180; i++) cam.update(at({ x: 1, z: 0 }), DEFAULT_OVERHEAD, 1 / 60);
+    expect(cam.pose.target.x).toBeCloseTo(5 + CAMERA_TUNING.peek.reach, 2);
+    // swung: the camera now sits west of the focus, looking east of north
+    expect(cam.pose.position.x).toBeLessThan(cam.pose.target.x - 1);
+    for (let i = 0; i < 240; i++) cam.update(at(null), DEFAULT_OVERHEAD, 1 / 60);
+    expect(cam.pose.target.x).toBeCloseTo(start.target.x, 2);
+    expect(cam.pose.position.x).toBeCloseTo(start.position.x, 2);
+    expect(cam.pose.position.z).toBeCloseTo(start.position.z, 2);
   });
 });
 

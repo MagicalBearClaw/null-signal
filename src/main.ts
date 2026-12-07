@@ -27,6 +27,7 @@ import { createUiNavigator } from './ui/navigator';
 import { clearLevel } from './game/results';
 import { SaveGame } from './game/save';
 import { browserStore } from './game/storage';
+import { peekDirection } from './sim/player/wallPress';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing from index.html');
@@ -101,7 +102,8 @@ function followPlayer(dt: number): void {
   const { x, y, z } = view.position;
   const settings = framingAt(x, z, cameraZones, cameraDefault);
   const v = player.velocity ?? { x: 0, z: 0 };
-  stage.applyPose(camera.update({ x, y, z, velocityX: v.x, velocityZ: v.z }, settings, dt));
+  const peek = peekDirection(player.wallPress);
+  stage.applyPose(camera.update({ x, y, z, velocityX: v.x, velocityZ: v.z, peek }, settings, dt));
 }
 
 const first = CAMPAIGN[0];
