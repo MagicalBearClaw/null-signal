@@ -9,41 +9,40 @@ import { knockSystem } from './knock';
 const DT = 1 / 60;
 const press: InputSnapshot = { ...EMPTY_INPUT, held: new Set(['action']), pressed: new Set(['action']) };
 
-function setup(yaw: number, stance: 'stand' | 'crouch' | 'crawl' = 'stand', x = 1.5) {
+function setup(pressed: boolean) {
   const sim = new Sim([knockSystem]);
   sim.grid = Grid.fromRows(['#####', '#...#', '#####']);
-  const p = sim.world.add({
-    transform: transform(x, 1.5, yaw),
+  sim.world.add({
+    transform: transform(1.5, 1.3, Math.PI),
     collider: { halfWidth: 0.3, halfDepth: 0.3, height: 1.6 },
-    stance,
+    stance: 'stand',
     player: true as const,
+    // back against the north wall, facing south
+    wallPress: pressed ? { nx: 0, nz: 1, peek: 0 } : null,
   });
   const knocks = () => [...sim.events.ofType('noise')].filter((n) => n.kind === 'knock');
-  return { sim, p, knocks };
+  return { sim, knocks };
 }
 
 describe('knockSystem', () => {
-  it('knocks on the wall the player faces, at the wall', () => {
-    const { sim, knocks } = setup(0); // facing north into the wall at z = 1
+  it('knocks on the wall the player is pressed against, at the wall', () => {
+    const { sim, knocks } = setup(true);
     sim.step(DT, press); // emitted and flushed this tick
     const k = knocks();
     expect(k).toHaveLength(1);
     expect(k[0]?.radius).toBe(PLAYER.knock.radius);
     expect(k[0]?.at.z).toBeCloseTo(1);
+    expect(k[0]?.at.x).toBeCloseTo(1.5);
   });
 
-  it('does nothing facing open floor, or while crawling', () => {
-    const open = setup(-Math.PI / 2, 'stand', 2.5); // facing east, two tiles of floor ahead
-    open.sim.step(DT, press);
-    expect(open.knocks()).toHaveLength(0);
-
-    const crawl = setup(0, 'crawl');
-    crawl.sim.step(DT, press);
-    expect(crawl.knocks()).toHaveLength(0);
+  it('does nothing unless pressed against a wall', () => {
+    const { sim, knocks } = setup(false);
+    sim.step(DT, press);
+    expect(knocks()).toHaveLength(0);
   });
 
   it('waits out a cooldown between knocks', () => {
-    const { sim, knocks } = setup(0);
+    const { sim, knocks } = setup(true);
     let total = 0;
     for (let i = 0; i < 10; i++) {
       sim.step(DT, press);

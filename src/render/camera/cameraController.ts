@@ -1,7 +1,8 @@
 /**
  * Gameplay camera as plain math: a controller with modes that produces a pose each
  * frame. No three.js here, so it is unit-testable; `applyPose` in `stage` copies the pose
- * onto the real camera. First-person and peek modes join `overhead` in M2.
+ * onto the real camera. While the player peeks past a corner the overhead view shifts and
+ * swings to look beyond it. First-person joins `overhead` in M2.
  *
  * Coordinates follow the sim: X/Z ground plane in tiles, Y up, yaw 0 looks north (-Z).
  */
@@ -40,6 +41,17 @@ export const CAMERA_TUNING = {
   followHalfLife: 0.08,
   /** Same, for pitch/distance changes when entering a zone (slower, less jarring). */
   framingHalfLife: 0.25,
+  peek: {
+    /** How far past the corner the focus moves. */
+    reach: 3,
+    /** The most the view turns toward the peek direction (radians). Never turns to look south. */
+    maxSwing: 0.6,
+    /** Lower and closer, to see along the far wall. */
+    pitch: 45,
+    distance: 8,
+    /** Easing in and out of the peek view. */
+    halfLife: 0.15,
+  },
 } as const;
 
 /** What the camera follows this frame. */
@@ -49,6 +61,19 @@ export interface CameraSubject {
   readonly z: number;
   readonly velocityX: number;
   readonly velocityZ: number;
+  /** Unit direction the subject is peeking past a corner, if it is. */
+  readonly peek?: { readonly x: number; readonly z: number } | null;
+}
+
+/**
+ * How far to turn the view toward a peek in direction (x, z). The overhead camera looks
+ * north, so peeking east or west turns it by up to `maxSwing`; peeking north needs no turn
+ * and peeking south would mean spinning the camera round, so it only shifts the focus.
+ */
+export function peekSwing(x: number, z: number, maxSwing: number = CAMERA_TUNING.peek.maxSwing): number {
+  const yaw = Math.atan2(-x, -z); // yaw that faces (x, z)
+  if (Math.abs(yaw) > Math.PI / 2 + 1e-6) return 0;
+  return Math.max(-maxSwing, Math.min(maxSwing, yaw));
 }
 
 export type CameraMode = 'overhead';
@@ -81,6 +106,9 @@ export class CameraController {
   private focus: Vec3 = { x: 0, y: 0, z: 0 };
   private framing: OverheadSettings = { ...DEFAULT_OVERHEAD };
   private snapNext = true;
+  private yaw: number = CAMERA_TUNING.yaw;
+  /** Seconds left easing back from a peek at the slower peek pace. */
+  private peekEase = 0;
   private current: CameraPose = overheadPose(this.focus, this.framing, CAMERA_TUNING.yaw);
 
   get pose(): CameraPose {
@@ -107,27 +135,40 @@ export class CameraController {
       leadX *= t.maxLead / lead;
       leadZ *= t.maxLead / lead;
     }
-    const want: Vec3 = { x: subject.x + leadX, y: subject.y + t.focusHeight, z: subject.z + leadZ };
+    const peek = subject.peek;
+    const want: Vec3 = {
+      x: subject.x + leadX + (peek ? peek.x * t.peek.reach : 0),
+      y: subject.y + t.focusHeight,
+      z: subject.z + leadZ + (peek ? peek.z * t.peek.reach : 0),
+    };
+    const framing = peek ? { pitch: t.peek.pitch, distance: t.peek.distance } : settings;
+    const yaw = peek ? t.yaw + peekSwing(peek.x, peek.z) : t.yaw;
 
     if (this.snapNext) {
       this.focus = want;
-      this.framing = { ...settings };
+      this.framing = { ...framing };
+      this.yaw = yaw;
       this.snapNext = false;
     } else {
-      const f = smoothFactor(dt, t.followHalfLife);
+      // a peek eases in and back out more slowly than normal following, so the swing reads as a move
+      this.peekEase = peek ? 4 * t.peek.halfLife : Math.max(0, this.peekEase - dt);
+      const easing = this.peekEase > 0;
+      const f = smoothFactor(dt, easing ? t.peek.halfLife : t.followHalfLife);
       this.focus = {
         x: this.focus.x + (want.x - this.focus.x) * f,
         y: this.focus.y + (want.y - this.focus.y) * f,
         z: this.focus.z + (want.z - this.focus.z) * f,
       };
-      const g = smoothFactor(dt, t.framingHalfLife);
+      const g = smoothFactor(dt, easing ? t.peek.halfLife : t.framingHalfLife);
       this.framing = {
-        pitch: this.framing.pitch + (settings.pitch - this.framing.pitch) * g,
-        distance: this.framing.distance + (settings.distance - this.framing.distance) * g,
+        pitch: this.framing.pitch + (framing.pitch - this.framing.pitch) * g,
+        distance: this.framing.distance + (framing.distance - this.framing.distance) * g,
       };
+      const y = this.yaw + (yaw - this.yaw) * smoothFactor(dt, t.peek.halfLife);
+      this.yaw = Math.abs(y - yaw) < 1e-4 ? yaw : y;
     }
 
-    this.current = overheadPose(this.focus, this.framing, t.yaw);
+    this.current = overheadPose(this.focus, this.framing, this.yaw);
     return this.current;
   }
 }

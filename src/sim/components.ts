@@ -5,6 +5,7 @@ import type { Door } from './hazards/doors';
 import type { Inventory, Pickup } from './items/pickups';
 import type { GoalZone } from './objectives/objectiveSystem';
 import type { Stance } from './grid/tiles';
+import type { WallPress, WallPush } from './player/wallPress';
 
 /**
  * ECS component catalogue (miniplex). An entity is a plain object; every component
@@ -94,6 +95,10 @@ export interface Entity {
   weaponCooldown?: number;
   /** An unresolved crouch-button press (tap vs hold), see `playerInput`. */
   crouchPress?: CrouchPress | null;
+  /** Back against a wall (src/sim/player/wallPress.ts). */
+  wallPress?: WallPress | null;
+  /** Pushing into a wall, counting toward a press. */
+  wallPush?: WallPush | null;
   /** Seconds until the player can knock on a wall again. */
   knockCooldown?: number;
   renderable?: Renderable;

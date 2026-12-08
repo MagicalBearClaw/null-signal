@@ -41,11 +41,21 @@ export const PLAYER = {
     walkRadius: 2,
     runRadius: 5,
   },
-  /** Knocking on a wall you face (context action): a lure. */
+  /** Back against a wall (src/sim/player/wallPress.ts). */
+  wallPress: {
+    /** Seconds of pushing straight into a wall before you press against it. */
+    hold: 0.25,
+    /** How straight the push must be: |cos| of the angle to the wall's normal. */
+    pushCos: 0.8,
+    /** Pushing away with more than this cosine to the normal leaves the wall. */
+    releaseDot: 0.5,
+    /** Sliding along the wall, standing and crouched. Sliding is silent. */
+    slideSpeed: 1.2,
+    crouchSlideSpeed: 0.8,
+  },
+  /** Knocking on the wall you are pressed against (context action): a lure. */
   knock: {
     radius: 6,
-    /** How far past the body's edge the wall may be. */
-    reach: 0.35,
     /** Seconds between knocks. */
     cooldown: 0.5,
   },
