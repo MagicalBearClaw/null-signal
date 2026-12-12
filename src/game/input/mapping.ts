@@ -1,5 +1,5 @@
 import type { Vec2 } from '../../sim/events';
-import { BUTTON_ACTIONS, type ButtonAction, type InputSnapshot } from '../../sim/input';
+import { BUTTON_ACTIONS, NO_TURN, type ButtonAction, type InputSnapshot, type Turn } from '../../sim/input';
 import { DIRECTIONS, type Binding, type Bindings, type Direction } from './bindings';
 
 /** Device state sampled once per tick, before any binding is applied. */
@@ -12,6 +12,8 @@ export interface RawInput {
    * shorter edge), +x right, +y down. Null until the pointer has entered the view.
    */
   readonly pointer: { readonly x: number; readonly y: number } | null;
+  /** Mouse movement since the last sample, in CSS pixels (+x right, +y down). Works under pointer lock. */
+  readonly mouseDelta?: { readonly x: number; readonly y: number };
   readonly pads: readonly RawPad[];
 }
 
@@ -32,6 +34,17 @@ export interface DeadzoneOptions {
 }
 
 export const DEFAULT_DEADZONE: DeadzoneOptions = { inner: 0.2, outer: 0.95 };
+
+/** First-person turn sensitivity. */
+export const LOOK_SENSITIVITY = {
+  /** Radians per CSS pixel of mouse movement. */
+  mouse: 0.0025,
+  /** Radians per second at full right-stick deflection. */
+  stick: 2.6,
+} as const;
+
+/** The sim's fixed tick, which a stick turn rate is scaled by. */
+const TICK = 1 / 60;
 
 /** Analog triggers count as pressed past this value. */
 const PAD_BUTTON_THRESHOLD = 0.5;
@@ -72,7 +85,21 @@ function strongestStick(raw: RawInput, xAxis: number, deadzone: DeadzoneOptions)
 export interface MappedInput {
   readonly move: Vec2;
   readonly look: Vec2 | null;
+  /** First-person turn this tick (see {@link InputSnapshot.turn}). None if omitted. */
+  readonly turn?: Turn;
   readonly held: ReadonlySet<ButtonAction>;
+}
+
+/**
+ * First-person turn for one tick: mouse movement plus the right stick as a turn rate.
+ * Right and down turn right and look down (negative yaw and pitch in sim terms).
+ */
+export function lookTurn(mouse: { x: number; y: number } | undefined, stick: Vec2, dt = TICK): Turn {
+  const mx = mouse?.x ?? 0;
+  const my = mouse?.y ?? 0;
+  const yaw = -(mx * LOOK_SENSITIVITY.mouse + stick.x * LOOK_SENSITIVITY.stick * dt);
+  const pitch = -(my * LOOK_SENSITIVITY.mouse + stick.z * LOOK_SENSITIVITY.stick * dt);
+  return yaw === 0 && pitch === 0 ? NO_TURN : { yaw: yaw || 0, pitch: pitch || 0 };
 }
 
 /**
@@ -125,6 +152,7 @@ export function mapInput(
   return {
     move: screenToWorld({ x, z }, cameraYaw),
     look: look && screenToWorld(look, cameraYaw),
+    turn: lookTurn(raw.mouseDelta, rightStick),
     held,
   };
 }
@@ -139,6 +167,13 @@ export class SnapshotTracker {
     for (const a of mapped.held) if (!this.previous.has(a)) pressed.add(a);
     for (const a of this.previous) if (!mapped.held.has(a)) released.add(a);
     this.previous = mapped.held;
-    return { move: mapped.move, look: mapped.look, held: mapped.held, pressed, released };
+    return {
+      move: mapped.move,
+      look: mapped.look,
+      turn: mapped.turn ?? NO_TURN,
+      held: mapped.held,
+      pressed,
+      released,
+    };
   }
 }

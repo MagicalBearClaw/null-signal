@@ -41,6 +41,13 @@ export const PLAYER = {
     walkRadius: 2,
     runRadius: 5,
   },
+  /** First-person look and aim (src/sim/player/aim.ts). */
+  aim: {
+    /** How far up or down the view can tilt, in radians. */
+    maxPitch: 1.2,
+    /** Lying flat you can't look far up. */
+    crawlMaxPitch: 0.5,
+  },
   /** Back against a wall (src/sim/player/wallPress.ts). */
   wallPress: {
     /** Seconds of pushing straight into a wall before you press against it. */

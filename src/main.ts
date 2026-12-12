@@ -28,6 +28,9 @@ import { clearLevel } from './game/results';
 import { SaveGame } from './game/save';
 import { browserStore } from './game/storage';
 import { peekDirection } from './sim/player/wallPress';
+import type { Entity } from './sim/components';
+import { createAimPointerLock } from './game/input/pointerLock';
+import type { Sight } from './ui/hud/model';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing from index.html');
@@ -93,6 +96,14 @@ function* doorPoses() {
   for (const e of sim.world.with('door')) yield e.door;
 }
 
+/** Eye height as a share of the body's current height (which follows stance)... */
+const EYE_RATIO = 0.9;
+/**
+ * ...kept under the top of a full wall (1.2 in the Sim Grid theme). Walls block all sight
+ * in the sim, so the first-person view must never see over one.
+ */
+const EYE_MAX = 1.1;
+
 /** Moves the camera toward the player's interpolated (on-screen) position. */
 function followPlayer(dt: number): void {
   if (!camera.enabled) return; // dev free camera owns the view
@@ -103,7 +114,17 @@ function followPlayer(dt: number): void {
   const settings = framingAt(x, z, cameraZones, cameraDefault);
   const v = player.velocity ?? { x: 0, z: 0 };
   const peek = peekDirection(player.wallPress);
-  stage.applyPose(camera.update({ x, y, z, velocityX: v.x, velocityZ: v.z, peek }, settings, dt));
+  const aim = player.aim;
+  const eye = aim
+    ? {
+        height: Math.min(EYE_MAX, (player.collider?.height ?? 1.6) * EYE_RATIO),
+        yaw: aim.yaw,
+        pitch: aim.pitch,
+        zoom: player.scope?.zoom ?? 1,
+      }
+    : null;
+  view.visible = !eye; // don't look out from inside your own body
+  stage.applyPose(camera.update({ x, y, z, velocityX: v.x, velocityZ: v.z, peek, eye }, settings, dt));
 }
 
 const first = CAMPAIGN[0];
@@ -132,14 +153,29 @@ const loop = new GameLoop(
         health: sim.world.with('player', 'health').first?.health ?? null,
         alert: sim.squad.machine,
         objective: sim.objective?.objective.hudText() ?? null,
+        sight: sightOf(sim.world.with('player').first),
       },
       dt,
     );
     followPlayer(dt);
+    const player = sim.world.with('player').first;
+    pointerLock.sync(!!player?.aim && !loop.paused);
     dev?.beforeRender();
     stage.render();
   },
 );
+
+const pointerLock = createAimPointerLock(
+  root,
+  () => bindings,
+  () => !loop.paused && !menus.visible && !results.visible,
+);
+
+/** First-person sight for the HUD. */
+function sightOf(player: Entity | undefined): Sight {
+  if (!player?.aim) return null;
+  return player.scope ? 'scope' : 'crosshair';
+}
 
 // Death: freeze the level and offer Continue (restart, counted) or Exit.
 const ui = createUiNavigator();

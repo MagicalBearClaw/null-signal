@@ -3,6 +3,7 @@ import {
   CAMERA_TUNING,
   CameraController,
   DEFAULT_OVERHEAD,
+  firstPersonPose,
   framingAt,
   overheadPose,
   peekSwing,
@@ -128,6 +129,38 @@ describe('CameraController peek', () => {
     expect(cam.pose.target.x).toBeCloseTo(start.target.x, 2);
     expect(cam.pose.position.x).toBeCloseTo(start.position.x, 2);
     expect(cam.pose.position.z).toBeCloseTo(start.position.z, 2);
+  });
+});
+
+describe('first person', () => {
+  const eye = { height: 1.4, yaw: 0, pitch: 0, zoom: 1 };
+
+  it('looks out of the eyes along the view yaw and pitch', () => {
+    const level = firstPersonPose(3, 0, 4, eye);
+    expect(level.position).toEqual({ x: 3, y: 1.4, z: 4 });
+    expect(level.target.z).toBeCloseTo(3); // one unit north
+    expect(level.target.y).toBeCloseTo(1.4);
+    const east = firstPersonPose(3, 0, 4, { ...eye, yaw: -Math.PI / 2, pitch: 0.3 });
+    expect(east.target.x).toBeGreaterThan(3.9);
+    expect(east.target.y).toBeGreaterThan(1.4);
+  });
+
+  it('narrows the field of view through a scope', () => {
+    expect(firstPersonPose(0, 0, 0, eye).fov).toBe(CAMERA_TUNING.firstPersonFov);
+    expect(firstPersonPose(0, 0, 0, { ...eye, zoom: 4 }).fov).toBe(CAMERA_TUNING.firstPersonFov / 4);
+  });
+
+  it('cuts to first person and back to the overhead view it kept tracking', () => {
+    const cam = new CameraController();
+    cam.update(still(0, 0), DEFAULT_OVERHEAD, 1 / 60);
+    const fp = cam.update({ ...still(2, 0), eye }, DEFAULT_OVERHEAD, 1 / 60);
+    expect(cam.mode).toBe('firstPerson');
+    expect(fp.position.x).toBe(2);
+    for (let i = 0; i < 120; i++) cam.update({ ...still(2, 0), eye }, DEFAULT_OVERHEAD, 1 / 60);
+    const back = cam.update(still(2, 0), DEFAULT_OVERHEAD, 1 / 60);
+    expect(cam.mode).toBe('overhead');
+    expect(back.target.x).toBeCloseTo(2, 2);
+    expect(back.fov).toBe(CAMERA_TUNING.overheadFov);
   });
 });
 

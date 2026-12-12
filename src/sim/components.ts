@@ -5,6 +5,7 @@ import type { Door } from './hazards/doors';
 import type { Inventory, Pickup } from './items/pickups';
 import type { GoalZone } from './objectives/objectiveSystem';
 import type { Stance } from './grid/tiles';
+import type { Aim, Scope } from './player/aim';
 import type { WallPress, WallPush } from './player/wallPress';
 
 /**
@@ -95,6 +96,10 @@ export interface Entity {
   weaponCooldown?: number;
   /** An unresolved crouch-button press (tap vs hold), see `playerInput`. */
   crouchPress?: CrouchPress | null;
+  /** First-person look while the aim button is held (src/sim/player/aim.ts), else null. */
+  aim?: Aim | null;
+  /** The equipped weapon's scope, if it has one: aiming then zooms. */
+  scope?: Scope | null;
   /** Back against a wall (src/sim/player/wallPress.ts). */
   wallPress?: WallPress | null;
   /** Pushing into a wall, counting toward a press. */
