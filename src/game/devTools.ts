@@ -44,6 +44,9 @@ export interface DevTools {
   botInput(dt: number): MappedInput | null;
 }
 
+/** Magnification for the scope preview. */
+const SNIPER_PREVIEW_SCOPE = { zoom: 4 } as const;
+
 export function installDevTools(host: DevToolsHost): DevTools {
   const { sim, stage } = host;
   const draw = new DebugDraw();
@@ -107,6 +110,13 @@ export function installDevTools(host: DevToolsHost): DevTools {
   p.add({ kill: () => hurt(Infinity) }, 'kill').name('kill player');
   // Lands with the next tick's events, as if the objective system had settled the level.
   p.add({ win: () => sim.events.emit({ type: 'objectiveComplete' }) }, 'win').name('complete objective');
+  // The sniper rifle arrives in M3; this previews its scope in first person (hold aim).
+  const scoping = { scope: false };
+  const applyScope = () => {
+    const player = sim.world.with('player').first;
+    if (player) player.scope = scoping.scope ? SNIPER_PREVIEW_SCOPE : null;
+  };
+  p.add(scoping, 'scope').name('scope (hold aim)').onChange(applyScope);
   function hurt(amount: number): void {
     const player = playerOf();
     if (player) applyDamage(sim.world, sim.events, player, Math.min(amount, player.health.current));
@@ -156,6 +166,7 @@ export function installDevTools(host: DevToolsHost): DevTools {
   });
 
   function levelLoaded(level: Level, grid: Grid): void {
+    applyScope();
     bot = null; // a (re)loaded level is the player's again; the play button starts a new bot
     auto.status = 'off';
     settings.level = level.name;

@@ -4,6 +4,8 @@ import {
   applyDeadzone,
   DEFAULT_DEADZONE,
   EMPTY_RAW,
+  LOOK_SENSITIVITY,
+  lookTurn,
   mapInput,
   screenToWorld,
   SnapshotTracker,
@@ -88,6 +90,26 @@ describe('mapInput', () => {
     expect(stick?.x).toBeCloseTo(0);
     expect(stick?.z).toBeCloseTo(1);
     expect(map(raw({ pointer: { x: 0, y: 0 } })).look).toBeNull(); // dead centre has no direction
+  });
+
+  it('turns the first-person view right and down for mouse movement right and down', () => {
+    const t = map(raw({ mouseDelta: { x: 100, y: 40 } })).turn;
+    expect(t?.yaw).toBeCloseTo(-100 * LOOK_SENSITIVITY.mouse);
+    expect(t?.pitch).toBeCloseTo(-40 * LOOK_SENSITIVITY.mouse);
+    expect(map(EMPTY_RAW).turn).toEqual({ yaw: 0, pitch: 0 });
+  });
+});
+
+describe('lookTurn', () => {
+  it('treats the right stick as a turn rate per tick', () => {
+    const t = lookTurn(undefined, { x: 1, z: -1 }, 0.5);
+    expect(t.yaw).toBeCloseTo(-LOOK_SENSITIVITY.stick * 0.5); // right: turn right
+    expect(t.pitch).toBeCloseTo(LOOK_SENSITIVITY.stick * 0.5); // up: look up
+  });
+
+  it('adds mouse and stick together', () => {
+    const t = lookTurn({ x: 10, y: 0 }, { x: 1, z: 0 }, 1);
+    expect(t.yaw).toBeCloseTo(-(10 * LOOK_SENSITIVITY.mouse + LOOK_SENSITIVITY.stick));
   });
 });
 

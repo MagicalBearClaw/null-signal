@@ -3,6 +3,7 @@ import { overlapsBlocked } from '../grid/collision';
 import type { Grid } from '../grid/grid';
 import { stanceMask, type Stance } from '../grid/tiles';
 import { wrapAngle } from '../math';
+import { aimStep } from '../player/aim';
 import { PLAYER } from '../player/tuning';
 import { wallPressStep } from '../player/wallPress';
 import type { InputSnapshot } from '../input';
@@ -78,6 +79,7 @@ function nextStance(
  * - Analog: speed scales with stick deflection; keys give full speed.
  * - Run (held) only while standing; crouching and crawling ignore it.
  * - The body turns toward the move direction at `PLAYER.turnRate`.
+ * - Holding aim locks movement for first-person look (`aimStep`); stance still works.
  * - Pressed against a wall, `wallPressStep` takes over: it slides you along the wall and
  *   keeps you facing out of it.
  */
@@ -89,6 +91,13 @@ export const playerInputSystem: System = {
       if (stance !== e.stance) {
         e.stance = stance;
         if (e.collider) e.collider.height = heightOf(stance);
+      }
+
+      if (aimStep(e, input)) {
+        e.velocity.x = 0;
+        e.velocity.z = 0;
+        if (e.locomotion) e.locomotion.running = false;
+        continue;
       }
 
       const pressed = wallPressStep(e, grid, input.move, dt);

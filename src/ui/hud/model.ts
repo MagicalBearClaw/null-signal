@@ -6,7 +6,11 @@ export interface HudInput {
   readonly alert: { readonly state: AlertState; readonly timer: number };
   /** The objective's HUD line, or null outside a level. */
   readonly objective: string | null;
+  /** First-person sight: a crosshair, a scope, or none in the overhead view. */
+  readonly sight?: Sight;
 }
+
+export type Sight = 'crosshair' | 'scope' | null;
 
 export type AlertTone = 'alert' | 'evasion' | 'caution';
 

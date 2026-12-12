@@ -25,6 +25,7 @@ export class BrowserInput {
   private readonly mouseDown = new Set<number>();
   private readonly mouseTapped = new Set<number>();
   private pointer: { x: number; y: number } | null = null;
+  private delta = { x: 0, y: 0 };
   private readonly getGamepads: () => readonly (Gamepad | null)[];
   private readonly cleanup: (() => void)[] = [];
 
@@ -50,15 +51,23 @@ export class BrowserInput {
     // Released anywhere, not just over the view, so a drag-out doesn't leave it stuck.
     this.listen(keyTarget, 'mouseup', (e) => this.mouseDown.delete((e as MouseEvent).button));
     this.listen(view, 'mousemove', (e) => this.trackPointer(e as MouseEvent));
+    // Under pointer lock the view gets no hover, so movement is read from the document too.
+    this.listen(keyTarget, 'mousemove', (e) => {
+      const me = e as MouseEvent;
+      this.delta.x += me.movementX || 0;
+      this.delta.y += me.movementY || 0;
+    });
     this.listen(view, 'contextmenu', (e) => e.preventDefault()); // right button = aim
   }
 
   sample(): RawInput {
     const keys = new Set([...this.down, ...this.tapped]);
     const mouseButtons = new Set([...this.mouseDown, ...this.mouseTapped]);
+    const mouseDelta = this.delta;
+    this.delta = { x: 0, y: 0 };
     this.tapped.clear();
     this.mouseTapped.clear();
-    return { keys, mouseButtons, pointer: this.pointer, pads: this.pollPads() };
+    return { keys, mouseButtons, pointer: this.pointer, mouseDelta, pads: this.pollPads() };
   }
 
   /** Releases everything (focus lost, tab hidden). */
@@ -67,6 +76,7 @@ export class BrowserInput {
     this.tapped.clear();
     this.mouseDown.clear();
     this.mouseTapped.clear();
+    this.delta = { x: 0, y: 0 };
   }
 
   dispose(): void {

@@ -3,7 +3,8 @@ import { hudView, ObjectiveBanner, type HudInput } from './model';
 /**
  * In-level HUD (DESIGN.md §3.4), plain DOM over the canvas: life bar top-left, alert
  * status with countdown top-right, and the objective line, shown briefly at level start
- * and whenever it changes. Reads sim state; never writes it.
+ * and whenever it changes. In first person it adds a crosshair, or a scope ring when the
+ * weapon has a scope. Reads sim state; never writes it.
  */
 export interface Hud {
   /** Call once per rendered frame while a level runs. */
@@ -35,6 +36,15 @@ const STYLE = `
 .ns-hud .objective { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 22px; border-top: 1px solid #1de9b6; border-bottom: 1px solid #1de9b6;
   background: rgba(2, 12, 10, 0.75); font-size: 16px; letter-spacing: 0.25em; text-transform: uppercase; white-space: nowrap; transition: opacity 400ms ease; }
 .ns-hud .objective.gone { opacity: 0; }
+.ns-hud .sight { position: absolute; inset: 0; }
+.ns-hud .sight[hidden] { display: none; }
+.ns-hud .crosshair { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); }
+.ns-hud .crosshair::before, .ns-hud .crosshair::after { content: ''; position: absolute; background: #1de9b6; box-shadow: 0 0 4px rgba(29, 233, 182, 0.8); }
+.ns-hud .crosshair::before { left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, #1de9b6 0 38%, transparent 38% 62%, #1de9b6 62%); }
+.ns-hud .crosshair::after { top: 0; bottom: 0; left: 50%; width: 1px; background: linear-gradient(180deg, #1de9b6 0 38%, transparent 38% 62%, #1de9b6 62%); }
+.ns-hud .scope { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0 calc(min(42vw, 42vh) - 1px), #1de9b6 calc(min(42vw, 42vh) - 1px) min(42vw, 42vh), #010403 calc(min(42vw, 42vh) + 1px)); }
+.ns-hud .scope::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(2 * min(42vw, 42vh)); height: 1px; transform: translate(-50%, -50%); background: rgba(29, 233, 182, 0.75); }
+.ns-hud .scope::after { content: ''; position: absolute; left: 50%; top: 50%; width: 1px; height: calc(2 * min(42vw, 42vh)); transform: translate(-50%, -50%); background: rgba(29, 233, 182, 0.75); }
 `;
 
 export function createHud(root: HTMLElement): Hud {
@@ -47,7 +57,9 @@ export function createHud(root: HTMLElement): Hud {
   el.innerHTML = `
     <div class="life"><span>LIFE</span><div class="bar" role="meter" aria-label="Life" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div></div>
     <div class="status" role="status" hidden><strong></strong><em></em></div>
-    <div class="objective gone" aria-live="polite"></div>`;
+    <div class="objective gone" aria-live="polite"></div>
+    <div class="sight" hidden><div class="crosshair"></div></div>
+    <div class="sight" hidden><div class="scope"></div></div>`;
   root.appendChild(el);
 
   const q = <T extends HTMLElement>(sel: string) => {
@@ -61,6 +73,8 @@ export function createHud(root: HTMLElement): Hud {
   const statusLabel = q('.status strong');
   const statusTime = q('.status em');
   const objective = q('.objective');
+  const [crosshair, scope] = el.querySelectorAll<HTMLElement>('.sight');
+  if (!crosshair || !scope) throw new Error('HUD markup is missing .sight');
   const banner = new ObjectiveBanner();
   let lastLife = -1;
 
@@ -84,6 +98,8 @@ export function createHud(root: HTMLElement): Hud {
         statusLabel.textContent = v.status.label;
         statusTime.textContent = v.status.countdown;
       }
+      crosshair.hidden = input.sight !== 'crosshair';
+      scope.hidden = input.sight !== 'scope';
       const text = banner.update(v.objective, dt);
       if (text) objective.textContent = text;
       objective.classList.toggle('gone', !text);

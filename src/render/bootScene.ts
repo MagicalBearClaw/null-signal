@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CameraPose } from './camera/cameraController';
+import { CAMERA_TUNING, type CameraPose } from './camera/cameraController';
 import { CAMERA } from '../sim/hazards/camera';
 import { KEYCARD_ITEM } from '../sim/items/pickups';
 import { withUpdate, type ViewFactory } from './entityViews';
@@ -26,7 +26,7 @@ export function createBootStage(root: HTMLElement): Stage {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05080a);
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(CAMERA_TUNING.overheadFov, 1, 0.05, 200);
 
   const resize = (): void => {
     const { clientWidth: w, clientHeight: h } = root;
@@ -40,6 +40,10 @@ export function createBootStage(root: HTMLElement): Stage {
   const applyPose = (pose: CameraPose): void => {
     camera.position.set(pose.position.x, pose.position.y, pose.position.z);
     camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+    if (camera.fov !== pose.fov) {
+      camera.fov = pose.fov;
+      camera.updateProjectionMatrix();
+    }
   };
 
   return {

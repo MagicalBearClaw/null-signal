@@ -16,6 +16,8 @@ export interface Vec3 {
 export interface CameraPose {
   readonly position: Vec3;
   readonly target: Vec3;
+  /** Vertical field of view in degrees. */
+  readonly fov: number;
 }
 
 /** Framing for the overhead mode. Levels and zones may override pitch and distance. */
@@ -29,6 +31,10 @@ export interface OverheadSettings {
 export const DEFAULT_OVERHEAD: OverheadSettings = { pitch: 60, distance: 10 };
 
 export const CAMERA_TUNING = {
+  /** Overhead field of view, degrees. */
+  overheadFov: 50,
+  /** First-person field of view, degrees; a scope divides it by its zoom. */
+  firstPersonFov: 70,
   /** Camera yaw; the overhead view is north-up. */
   yaw: 0,
   /** Height of the focus point above the subject's feet. */
@@ -61,8 +67,36 @@ export interface CameraSubject {
   readonly z: number;
   readonly velocityX: number;
   readonly velocityZ: number;
+  /** Set while the subject looks in first person: where its eyes are and where they look. */
+  readonly eye?: FirstPersonView | null;
   /** Unit direction the subject is peeking past a corner, if it is. */
   readonly peek?: { readonly x: number; readonly z: number } | null;
+}
+
+export interface FirstPersonView {
+  /** Eye height above the subject's feet. */
+  readonly height: number;
+  /** Sim yaw (0 looks north, positive turns left). */
+  readonly yaw: number;
+  /** 0 level, positive up. */
+  readonly pitch: number;
+  /** Scope magnification; 1 for the naked eye. */
+  readonly zoom: number;
+}
+
+/** Pose looking out of the subject's eyes. */
+export function firstPersonPose(x: number, y: number, z: number, eye: FirstPersonView): CameraPose {
+  const position = { x, y: y + eye.height, z };
+  const flat = Math.cos(eye.pitch);
+  return {
+    position,
+    target: {
+      x: x - Math.sin(eye.yaw) * flat,
+      y: position.y + Math.sin(eye.pitch),
+      z: z - Math.cos(eye.yaw) * flat,
+    },
+    fov: CAMERA_TUNING.firstPersonFov / Math.max(1, eye.zoom),
+  };
 }
 
 /**
@@ -76,7 +110,7 @@ export function peekSwing(x: number, z: number, maxSwing: number = CAMERA_TUNING
   return Math.max(-maxSwing, Math.min(maxSwing, yaw));
 }
 
-export type CameraMode = 'overhead';
+export type CameraMode = 'overhead' | 'firstPerson';
 
 /**
  * Frame-rate independent exponential smoothing factor: the fraction of the remaining
@@ -95,6 +129,7 @@ export function overheadPose(focus: Vec3, settings: OverheadSettings, yaw: numbe
   return {
     position: { x: focus.x + Math.sin(yaw) * back, y: focus.y + up, z: focus.z + Math.cos(yaw) * back },
     target: { ...focus },
+    fov: CAMERA_TUNING.overheadFov,
   };
 }
 
@@ -168,7 +203,12 @@ export class CameraController {
       this.yaw = Math.abs(y - yaw) < 1e-4 ? yaw : y;
     }
 
-    this.current = overheadPose(this.focus, this.framing, this.yaw);
+    // First person cuts straight to the eyes and back; the overhead view keeps tracking
+    // underneath, so letting go returns to where it would have been.
+    this.mode = subject.eye ? 'firstPerson' : 'overhead';
+    this.current = subject.eye
+      ? firstPersonPose(subject.x, subject.y, subject.z, subject.eye)
+      : overheadPose(this.focus, this.framing, this.yaw);
     return this.current;
   }
 }
